@@ -116,11 +116,12 @@ const MODOS = { mouse: bt('Mouse', 'Usar a página normalmente (Esc)', () => tro
 const bCores = CORES.map((c, i) => { const b = bt('', 'Cor: ' + ['vermelho', 'azul', 'verde', 'amarelo'][i], () => { cor = c; if (modo === 'mouse' || modo === 'borracha') troca('caneta'); else pintaBarra(); }, { className: 'cor' }); b.style.background = c; return b; });
 const bDesfaz = bt('↶', 'Desfazer (Ctrl+Z)', desfaz), bRefaz = bt('↷', 'Refazer (Ctrl+Shift+Z)', refaz), bLimpa = bt('Limpar', 'Apagar todos os desenhos', () => muda([]));
 const fino = h('input', { type: 'range', min: 2, max: 10, value: 4, title: 'Grossura', 'aria-label': 'Grossura', on: { input: e => grossura = +e.target.value } });
-const mat = h('select', { title: 'Matéria da questão', 'aria-label': 'Matéria da questão', on: { change: () => db.set({ materia: mat.value }) } }, ...MAT.map(m => h('option', { textContent: m })));
+const mat = h('select', { title: 'Matéria da questão', 'aria-label': 'Matéria da questão', on: { change: () => { db.set({ materia: mat.value }); mostraDestino(); } } }, ...MAT.map(m => h('option', { textContent: m })));
 const REG = { acerto: bt('Acertei', 'Contar um acerto', () => acerto(), { className: 'acerto' }), erro: bt('Errei', 'Marcar a questão e registrar o erro', () => comeca('erro'), { className: 'erro' }), chute: bt('Chutei', 'Acertei no chute: registrar como erro', () => comeca('chute'), { className: 'chute' }) };
-const bFila = bt('Fila', 'Questões esperando envio', () => painelAberto === 'fila' ? fecha() : fila());
+const bDest = bt('Hoje', 'Em que dia contar a questão', () => painelAberto === 'destino' ? cancelaDestino() : escolhe());
+const bFila = bt('Fila', 'Questões esperando envio', () => painelAberto === 'fila' ? fecha() : rasc ? diz('Guarde ou descarte a questão aberta') : fila());
 const alca = h('span', { className: 'alca', textContent: '⠿', title: 'Arraste a barra' });
-const barra = h('div', { className: 'barra', role: 'toolbar', 'aria-label': 'Grifo' }, alca, ...Object.values(MODOS), h('span', { className: 'sep' }), ...bCores, fino, bDesfaz, bRefaz, bLimpa, h('span', { className: 'sep' }), mat, ...Object.values(REG), bFila, bt('×', 'Fechar a barra', () => alterna()));
+const barra = h('div', { className: 'barra', role: 'toolbar', 'aria-label': 'Grifo' }, alca, ...Object.values(MODOS), h('span', { className: 'sep' }), ...bCores, fino, bDesfaz, bRefaz, bLimpa, h('span', { className: 'sep' }), mat, bDest, ...Object.values(REG), bFila, bt('×', 'Fechar a barra', () => alterna()));
 raiz.append(tela, camada, sel, painel, aviso, barra);
 
 function pintaBarra() {
@@ -139,7 +140,7 @@ let ta; const diz = t => { aviso.textContent = t; aviso.hidden = false; clearTim
 addEventListener('keydown', e => {
   if (!host.isConnected) return;
   const alvo = e.composedPath()[0], digita = alvo?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvo?.tagName);
-  if (e.key === 'Escape' && (modo !== 'mouse' || painelAberto)) { if (modo === 'area' && rasc) { troca('mouse'); painel.hidden = false; } else if (modo !== 'mouse') { rasc = null; troca('mouse'); } else fecha(); }
+  if (e.key === 'Escape' && (modo !== 'mouse' || painelAberto)) { if (modo === 'area' && rasc) { troca('mouse'); painel.hidden = false; } else if (modo !== 'mouse') { rasc = null; troca('mouse'); } else if (painelAberto === 'destino') cancelaDestino(); else fecha(); }
   // atalhos de letra só com uma ferramenta ligada, para não atrapalhar os do site
   else if (modo === 'mouse' || digita || e.target === host && painelAberto) return;
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') e.shiftKey ? refaz() : desfaz();
@@ -157,9 +158,30 @@ async function salva(q) {
   try { await db.set({ ['q:' + q.id]: q }); return true; }
   catch { diz(chrome.runtime?.id ? 'Não consegui guardar a questão' : 'A extensão foi atualizada. Recarregue a página'); return false; }
 }
-const base = tipo => ({ id: novoId(), tipo, mat: mat.value, data: hoje(), criado: Date.now(), status: 'fila', contado: 'nao', url: location.origin + location.pathname });
-async function acerto() { if (await salva({ ...base('acerto'), status: 'enviado' })) { sugere(null); diz(`Acerto de ${mat.value} guardado na fila`); } }
-function comeca(tipo) { rasc = null; fecha(); tipoArea = tipo; troca('area'); diz('Arraste sobre a questão, do enunciado ao gabarito. Esc cancela'); }
+const base = tipo => ({ id: novoId(), tipo, mat: mat.value, data: hoje(), criado: Date.now(), destino: destinoAtual(), status: 'fila', url: location.origin + location.pathname });
+async function acerto() { if (!destinoAtual()) return escolhe(acerto); if (await salva(base('acerto'))) { sugere(null); diz(`Acerto de ${mat.value} na fila. Conta em: ${nomeDestino()}`); } }
+
+/* ---------- destino: bloco de hoje, de outro dia ou estudo avulso ---------- */
+let plano = {}, escolhas = {};
+const br = d => d.split('-').reverse().slice(0, 2).join('/');
+const diasDe = m => Object.keys(plano).filter(d => plano[d].includes(m)).sort();
+// a escolha vale para a matéria só no dia em que foi feita
+const destinoAtual = () => escolhas[hoje() + '|' + mat.value] || (plano[hoje()]?.includes(mat.value) ? hoje() : '');
+const nomeDestino = (d = destinoAtual()) => !d ? 'Escolher dia' : d === 'avulso' ? 'Avulso' : d === hoje() ? 'Hoje' : br(d);
+function mostraDestino() { bDest.textContent = nomeDestino(); }
+let cancelaDestino = () => {};
+function escolhe(segue) {
+  const aberta = rasc; // questão em edição volta para a tela depois da escolha
+  cancelaDestino = () => { fecha(); if (aberta) { rasc = aberta; formulario(); } };
+  const m = mat.value, h0 = hoje(), D = diasDe(m), temHoje = D.includes(h0), prox = D.find(d => d >= h0) || D[D.length - 1];
+  const usa = async d => { escolhas = { ...Object.fromEntries(Object.entries(escolhas).filter(([k]) => k.startsWith(h0))), [h0 + '|' + m]: d }; await db.set({ escolhas }).catch(() => {}); mostraDestino(); cancelaDestino(); if (segue) segue(); else diz(`${m} conta em: ${nomeDestino()}`); };
+  const dia = D.length ? h('select', {}, ...D.map(d => h('option', { value: d, textContent: new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) + (d === h0 ? ' (hoje)' : ''), selected: d === prox }))) : h('input', { type: 'date', value: h0 });
+  abre('destino', h('b', { textContent: temHoje || !D.length ? `Onde contar ${m}?` : `${m} não está no plano de hoje` }),
+    D.length ? null : h('p', { className: 'mut', textContent: 'Ainda não li o seu plano. Abra o programa no Claude uma vez, na tela Meu dia, ou informe a data.' }),
+    h('label', {}, 'Contar no bloco do dia', dia), bt('Usar este dia', 'Usar este dia', () => dia.value && usa(dia.value), { className: 'cheio' }),
+    h('p', { className: 'mut', textContent: 'Ou registre fora do plano, sem ligar a nenhum bloco da matéria.' }), bt('Estudo avulso', 'Estudo avulso', () => usa('avulso')), bt('Cancelar', 'Cancelar', () => cancelaDestino()));
+}
+function comeca(tipo) { if (rasc) return diz('Guarde ou descarte a questão aberta'); if (!destinoAtual()) return escolhe(() => comeca(tipo)); rasc = null; fecha(); tipoArea = tipo; troca('area'); diz('Arraste sobre a questão, do enunciado ao gabarito. Esc cancela'); }
 
 function visivel(n) { return n.checkVisibility ? n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : true; }
 const cruza = (r, a) => r.width > 0 && r.height > 0 && r.left < a.x + a.w && r.right > a.x && r.top + r.height / 2 > a.y && r.top + r.height / 2 < a.y + a.h;
@@ -208,7 +230,9 @@ function formulario() {
 }
 async function guarda() {
   if (!rasc.imgs.length && !rasc.texto.trim()) return diz('Falta o print ou o texto da questão');
-  const q = { ...rasc, mat: mat.value }; if (await salva(q)) { fecha(); sugere(null); diz('Questão guardada. Abra o programa para enviar'); }
+  // a matéria pode ter mudado com o formulário aberto; o destino acompanha
+  const r = rasc; if (!destinoAtual()) return escolhe(() => { rasc = r; guarda(); });
+  if (await salva({ ...r, mat: mat.value, destino: destinoAtual() })) { fecha(); sugere(null); diz('Questão na fila. Abra a conversa para enviar'); }
 }
 
 /* ---------- fila ---------- */
@@ -216,17 +240,17 @@ const itens = async () => Object.entries(await db.get(null)).filter(([k]) => k.s
 async function fila() {
   const L = await itens(); rasc = null;
   abre('fila', h('div', { className: 'lin' }, h('b', { textContent: L.length ? `${L.length} na fila` : 'Fila vazia' }), bt('×', 'Fechar', fecha)),
-    h('p', { className: 'mut', textContent: 'No programa, clique em "Enviar" na faixa do Grifo.' }), bt('Abrir programa', 'Abrir o programa de estudos', () => chrome.runtime.sendMessage({ t: 'abre' }), { className: 'cheio' }),
-    ...L.map(q => h('div', { className: 'item' }, h('div', {}, `${NOME[q.tipo]} · ${q.mat} · ${q.data.split('-').reverse().slice(0, 2).join('/')}`),
-      q.motivo ? h('div', { className: 'mut', textContent: q.motivo }) : null, q.texto ? h('div', { className: 'mut', textContent: q.texto.slice(0, 110) }) : null,
-      h('div', {}, q.imgs?.length ? bt('Copiar print', 'Copiar para colar no programa com Ctrl+V', () => copia(q.imgs[0])) : null, bt('Remover', 'Remover da fila', async () => { await db.remove('q:' + q.id); fila(); })))));
+    h('p', { className: 'mut', textContent: 'Na conversa do Meu plano Contagem, clique em "Colocar nesta conversa" e envie a mensagem.' }), bt('Abrir conversa', 'Abrir a conversa do Claude', () => chrome.runtime.sendMessage({ t: 'abre' }), { className: 'cheio' }),
+    ...L.map(q => h('div', { className: 'item' }, h('div', {}, `${NOME[q.tipo]} · ${q.mat} · ${br(q.data)} · conta em ${q.destino === 'avulso' ? 'avulso' : q.destino ? br(q.destino) : 'a definir'}`),
+      q.lote ? h('div', { className: 'mut', textContent: 'Já colocada em uma mensagem' }) : null, q.texto ? h('div', { className: 'mut', textContent: q.texto.slice(0, 110) }) : null,
+      h('div', {}, q.imgs?.length ? bt('Copiar print', 'Copiar para colar na conversa com Ctrl+V', () => copia(q.imgs[0])) : null, bt('Remover', 'Remover da fila', async () => { await db.remove('q:' + q.id); fila(); })))));
 }
 async function copia(u) {
-  try { const b = Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)); await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([b], { type: 'image/png' }) })]); diz('Print copiado. No programa, use Ctrl+V'); }
+  try { const b = Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0)); await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([b], { type: 'image/png' }) })]); diz('Print copiado. Na conversa, use Ctrl+V'); }
   catch { diz('Esta página não deixa copiar o print'); }
 }
 async function conta() { const n = (await itens()).length; bFila.textContent = n ? `Fila (${n})` : 'Fila'; }
-chrome.storage.onChanged.addListener(() => { conta(); if (painelAberto === 'fila') fila(); });
+chrome.storage.onChanged.addListener(m => { if (m.plano) { plano = m.plano.newValue || {}; mostraDestino(); } if (m.escolhas) { escolhas = m.escolhas.newValue || {}; mostraDestino(); } conta(); if (painelAberto === 'fila') fila(); });
 
 /* ---------- acertou ou errou ---------- */
 let lido = null, tv;
@@ -245,6 +269,6 @@ function alterna() {
   obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'data-correct'] });
 }
 window.__grifo = { alterna };
-db.get('materia').then(x => { if (MAT.includes(x.materia)) mat.value = x.materia; });
+db.get(['materia', 'plano', 'escolhas']).then(x => { if (MAT.includes(x.materia)) mat.value = x.materia; plano = x.plano || {}; escolhas = x.escolhas || {}; mostraDestino(); });
 desenha(); troca('mouse'); alterna();
 })();

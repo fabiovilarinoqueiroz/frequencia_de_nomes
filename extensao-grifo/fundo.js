@@ -37,7 +37,7 @@ chrome.runtime.onMessage.addListener((m, de, responde) => {
     print(de.tab, m).then(img => responde({ img }), e => responde({ erro: String(e?.message || e) }));
     return true;
   }
-  // a ponte avisa em que endereço achou o programa, para o botão "Abrir programa"
+  // endereço do programa, que vai na mensagem para o Claude saber onde registrar
   if (m.t === 'programa' && de.tab?.url?.startsWith('https://claude.ai/')) chrome.storage.local.set({ programa: de.tab.url });
-  if (m.t === 'abre') chrome.storage.local.get('programa').then(({ programa }) => chrome.tabs.create({ url: programa || 'https://claude.ai/' }));
+  if (m.t === 'abre') chrome.storage.local.get('conversa').then(({ conversa }) => chrome.tabs.create({ url: conversa || 'https://claude.ai/recents' }));
 });

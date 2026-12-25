@@ -1,6 +1,6 @@
 # Grifo
 
-Extensão para Chrome (119 ou mais novo). Desenha, grifa e apaga em qualquer página, registra acerto ou erro e envia para o programa de estudos no Claude.
+Extensão para Chrome (119 ou mais novo). Desenha, grifa e apaga em qualquer página, registra acerto ou erro e leva a questão para a conversa do programa de estudos no Claude.
 
 ## Instalar
 1. Baixe esta pasta para um lugar fixo do computador.
@@ -15,18 +15,20 @@ Extensão para Chrome (119 ou mais novo). Desenha, grifa e apaga em qualquer pá
    - **Acertei**: conta 1 questão e 1 acerto.
    - **Errei**: arraste sobre a questão, confira os campos e guarde na fila.
    - **Chutei**: como o erro. Conta 1 questão e nenhum acerto.
-4. Abra o programa no Claude. Na faixa do Grifo, clique em **Enviar** e deixe a aba aberta.
+4. Se a matéria não estiver no plano de hoje, escolha **outro dia** ou **Estudo avulso**. A escolha vale até o fim do dia. O botão ao lado da matéria mostra e muda o destino.
+5. Abra a conversa do Meu plano Contagem no Claude, clique em **Colocar nesta conversa**, confira e envie a mensagem.
 
-Erros e chutes entram pelo formulário **Lançar erro** do programa. Questões e acertos são somados ao bloco da matéria no dia. Sem bloco no dia, a soma espera na fila.
+A extensão não grava no programa. Quem registra é o Claude, na conversa, a partir da mensagem. Do programa ela só lê as matérias de cada dia, quando ele está aberto na tela Meu dia.
 
 ## Limites
 - Os desenhos somem ao recarregar a página e não saem no print.
 - Não funciona no leitor de PDF do Chrome, na loja de extensões nem em páginas `chrome://`.
 - O destaque automático em Acertei ou Errei é só sugestão. Você confirma.
-- Se o programa mudar os campos do formulário, `ponte.js` precisa acompanhar.
+- Vão até 5 questões erradas por mensagem. O resto continua na fila.
+- Se o Claude mudar o campo de mensagem, `ponte.js` precisa acompanhar.
 
 ## Privacidade
 A fila fica neste navegador. A extensão não tem servidor e só age na aba em que você clica no ícone e nas páginas do Claude.
 
 ## Arquivos
-`grifo.js` barra e desenho · `detecta.js` leitura do resultado · `ponte.js` envio ao programa · `fundo.js` print e contador
+`grifo.js` barra e desenho · `detecta.js` leitura do resultado · `ponte.js` leitura do plano e mensagem na conversa · `fundo.js` print e contador
