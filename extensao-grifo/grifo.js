@@ -217,7 +217,7 @@ async function recorta(r) {
   formulario();
 }
 function campo(nome, k, extra = {}) { return h('label', {}, nome, h(extra.linhas ? 'textarea' : 'input', { value: rasc[k], ...(extra.linhas ? { rows: extra.linhas } : {}), placeholder: extra.dica || '', on: { input: e => rasc[k] = e.target.value } })); }
-function abre(qual, ...n) { painelAberto = qual; painel.replaceChildren(...n); painel.hidden = false; }
+function abre(qual, ...n) { painelAberto = qual; painel.replaceChildren(...n.filter(Boolean)); painel.hidden = false; }
 function fecha() { painelAberto = ''; painel.hidden = true; rasc = null; }
 function formulario() {
   const chute = rasc.tipo === 'chute';
